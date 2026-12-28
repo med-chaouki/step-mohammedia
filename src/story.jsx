@@ -39,7 +39,7 @@ const workflow = [
   ['Score and mask', 'Apply the exclusion rules, score five criteria from 1 to 5 and combine them with AHP weights.'],
   ['Review patches', 'Keep pixels scoring at least 4, polygonize, retain patches of at least 5 ha and review candidates visually.']
 ];
-const limits = 'No soil, geology, water table, sewer network, land ownership or cost data were included. No field visit or sensitivity analysis was completed. HAND is a simple flood proxy, not a flood model. WorldCover 2021 built-up land may miss houses and newer construction. Power lines and rail corridors are not in the analysis. Forest is not excluded, and some high-scoring areas intersect mapped forest. The official boundary of Ramsar Site 1486 (Oued El Maleh wetlands) is not clipped from the mask. Future development, including the Hassan II Stadium area, is not considered.';
+const limits = 'No soil, geology, water table, sewer network, land ownership or cost data were included. No field visit or sensitivity analysis was completed. HAND is a simple flood proxy, not a flood model. WorldCover 2021 built-up land may miss houses and newer construction. Power lines and rail corridors are not part of the automated mask and were only checked visually. Forest is not excluded, and some high-scoring areas intersect mapped forest. The official boundary of Ramsar Site 1486 (Oued El Maleh wetlands) is not clipped from the mask. Future development, including the Hassan II Stadium area, is not considered.';
 
 function ScoreTable({ criterion }) {
   return <table><thead><tr>{criterion.columns.map(c => <th key={c} scope="col">{c}</th>)}</tr></thead>
@@ -86,7 +86,7 @@ export function Story({ weights, sites, ready, focusSite, registerStep, chapter 
         <p>Analysis used a 30 m EPSG:32629 grid. GeoJSON uses EPSG:4326 and PNG overlays use EPSG:3857.</p>
       </>}
       {id === 'results' && <>
-        <p>There were 11 candidate patches with mean scores from 4.02 to 4.31. Three preliminary candidates were selected manually by visual review. A patch in mapped forest was rejected. Ranks compare only these three sites, and the differences are too small to name a winner. Verify each candidate before any choice.</p>
+        <p>There were 11 candidate patches with mean scores from 4.02 to 4.31. Three preliminary candidates were selected manually by visual review. A patch in mapped forest was rejected. Their scores are too close to separate them on score alone. Candidate 1 is the preferred site to verify because no power line or rail crossing was seen on it, although its score is the lowest of the three. Ranks compare only these three sites. Verify each candidate before any choice.</p>
         {sites.length ? sites.map(s => <button className="site" key={s.properties.rank} onClick={() => focusSite(s)}>
           <strong>Candidate {s.properties.rank}</strong><span>Score {s.properties.score} · {s.properties.area_ha} ha</span>
           <span>{s.properties.reason}</span></button>) : ready && <p>No sites available.</p>}

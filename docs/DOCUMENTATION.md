@@ -107,10 +107,10 @@ assistance and adopted for this project; no expert panel was consulted.
 
 ## 9. Results
 - 11 candidate patches, mean scores from 4.02 to 4.31.
-- Selected: rank 1 (4.18, 7.7 ha), rank 2 (4.17, 5.4 ha), rank 3 (4.08, 5.9 ha).
+- Selected: rank 1 (4.08, 5.9 ha), rank 2 (4.17, 5.4 ha), rank 3 (4.18, 7.7 ha).
 - The ranks order the three selected sites only. The selection was manual:
   a patch located in mapped forest was rejected, so these are not simply the
-  three highest scores. The differences are too small to name a winner.
+  three highest scores. Their scores are too close to separate them on score alone. Candidate 1 is the preferred site to verify because no power line or rail crossing was seen on it, although its score is the lowest of the three.
 
 ## 10. Limitations
 - No soil, geology, water table, sewer network, land ownership or cost data.
@@ -119,8 +119,7 @@ assistance and adopted for this project; no expert panel was consulted.
 - The Ramsar wetland of Oued El Maleh is not excluded with its official boundary.
 - HAND is a simple flood proxy, not a flood model.
 - Built-up land from WorldCover 2021 may miss houses and newer construction.
-- Power lines, rail corridors and planned projects (for example the Hassan II
-  Stadium area) are not in the analysis.
+- Power lines and rail corridors are not part of the automated mask and were only checked visually. Planned projects (for example the Hassan II Stadium area) are not in the analysis.
 - AI tools assisted with scripts, method choices and the website code.
 
 ## 11. Run locally
