@@ -1,0 +1,7 @@
+[
+  {"criterion": "Distance from houses", "weight": 0.376},
+  {"criterion": "Distance from river", "weight": 0.215},
+  {"criterion": "Slope", "weight": 0.215},
+  {"criterion": "Land cover", "weight": 0.120},
+  {"criterion": "Distance from road", "weight": 0.074}
+]
