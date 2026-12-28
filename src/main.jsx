@@ -25,7 +25,7 @@ const chapters = [
   ['House distance', 'Built-up land from WorldCover is used to estimate distance from houses. Cells within 300 m are excluded.', 'house_dist'],
   ['Exclusions', 'The mask also excludes cells with height above nearest drainage below 5 m. These rules are screening assumptions, not Moroccan regulations.', 'exclusions'],
   ['Suitability', 'The five criteria are combined using the supplied AHP weights. Blank areas are excluded.', 'suitability'],
-  ['Candidate sites', 'The three sites are candidates to verify, not final choices. Their ranks compare only the three manually selected sites.', 'sites'],
+  ['Candidate sites', 'The three sites are candidates to verify, not final choices. Ranks combine the AHP score with a visual check, so the first choice does not have the highest score.', 'sites'],
   ['Limits', 'Five criteria and a simple flood proxy are used. There is no soil, geology, water table, sewer network, land ownership or cost data. No field visit or sensitivity analysis was completed. Forest is not excluded, and some high-scoring areas intersect mapped forest. The official boundary of Ramsar Site 1486 (Oued El Maleh wetlands) is not clipped from the mask. Future development, including the Hassan II Stadium area, is not considered.', '']
 ];
 const extras = [{ id: '', name: 'Study area' }, { id: 'exclusions', name: 'Exclusions', colors: ['#626b75'], labels: ['Excluded zone'] }, { id: 'sites', name: 'Candidate sites', colors: ['#f59e0b'], labels: ['Candidate site'] }];
