@@ -17,7 +17,7 @@ const layers = [
   { id: 'house_dist', name: 'House distance', colors: ['#d73027','#fee08b','#1a9850'], labels: ['0 m','750 m','1500 m+'] },
   { id: 'suitability', name: 'Suitability', colors: ['#d73027','#fee08b','#1a9850'], labels: ['Score 1','Score 3','Score 5'] }
 ];
-const extras = [{ id: '', name: 'Study area' }, { id: 'exclusions', name: 'Exclusions', colors: ['#626b75'], labels: ['Excluded zone'] }, { id: 'sites', name: 'Candidate sites', colors: ['#f59e0b'], labels: ['Candidate site'] }];
+const extras = [{ id: '', name: 'Study area' }, { id: 'exclusions', name: 'Exclusions', colors: ['#626b75'], labels: ['Excluded zone'] }, { id: 'sites', name: 'Candidate sites', colors: ['#1c7ea6','#f59e0b'], labels: ['Rank 1','Ranks 2–3'] }];
 const options = [...extras.slice(0,1), ...layers, ...extras.slice(1)];
 const dataPath = file => '/data/' + file;
 
@@ -31,14 +31,44 @@ function geometryBounds(features) {
   return bounds;
 }
 
+// Find an interior point on a horizontal scanline, including polygon holes.
+function siteLabelPoint(feature) {
+  const polygons = feature.geometry.type === 'MultiPolygon'
+    ? feature.geometry.coordinates : [feature.geometry.coordinates];
+  let best = null, longest = -1;
+  for (const polygon of polygons) {
+    const ys = polygon[0].map(p => p[1]);
+    const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const crossings = [];
+    for (const ring of polygon) {
+      for (let i = 1; i < ring.length; i++) {
+        const [a, b] = [ring[i - 1], ring[i]];
+        if ((a[1] > y) !== (b[1] > y)) {
+          crossings.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+        }
+      }
+    }
+    crossings.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < crossings.length; i += 2) {
+      const width = crossings[i + 1] - crossings[i];
+      if (width > longest) {
+        longest = width;
+        best = [(crossings[i] + crossings[i + 1]) / 2, y];
+      }
+    }
+  }
+  return best;
+}
+
+function sitePadding(map) {
+  return window.innerWidth <= 700
+    ? { top: 64, bottom: 32, left: 24, right: 48 }
+    : { top: 40, bottom: 32, left: Math.min(296, Math.round(map.getContainer().clientWidth * .42)), right: 56 };
+}
+
 function fitResults(map, sites) {
   if (!sites.length) return;
-  const mobile = window.innerWidth <= 700;
-  const width = map.getContainer().clientWidth;
-  const padding = mobile
-    ? { top: 64, bottom: 32, left: 24, right: 48 }
-    : { top: 40, bottom: 32, left: Math.min(296, Math.round(width * .42)), right: 56 };
-  map.fitBounds(geometryBounds(sites), { padding, maxZoom: 15, duration: 0 });
+  map.fitBounds(geometryBounds(sites), { padding: sitePadding(map), maxZoom: 15, duration: 0 });
 }
 
 function Legend({ active }) {
@@ -46,7 +76,7 @@ function Legend({ active }) {
   if (!item?.colors) return <p className="legend-note"><span className="boundary-key" /> Study boundary</p>;
   const categorical = active === 'landcover';
   return <>
-    <div className={categorical ? 'legend-categories' : 'legend-scale'}>
+    <div className={categorical || active === 'sites' ? 'legend-categories' : 'legend-scale'}>
       {item.colors.map((color, i) => <div className="legend-item" key={color}>
         <span className="swatch" style={{ background: color }} /><span>{item.labels[i]}</span>
       </div>)}
@@ -66,6 +96,7 @@ function App() {
   const [step, setStep] = useState('overview');
   const [opacity, setOpacity] = useState(78), [expanded, setExpanded] = useState(false);
   const boundsRef = useRef(null);
+  const siteMarkers = useRef([]);
   const previousStep = useRef('');
   const registerStep = (id, element, layer, chapterIndex) => {
     if (!element) return;
@@ -116,8 +147,18 @@ function App() {
           m.addSource('exclusions', { type: 'geojson', data: exclusions });
           m.addLayer({ id: 'exclusions', type: 'fill', source: 'exclusions', layout: { visibility: 'none' }, paint: { 'fill-color': '#626b75', 'fill-opacity': .7 } });
           m.addSource('sites', { type: 'geojson', data: candidates });
-          m.addLayer({ id: 'site-fill', type: 'fill', source: 'sites', layout: { visibility: 'none' }, paint: { 'fill-color': '#f59e0b', 'fill-opacity': .65 } });
+          m.addLayer({ id: 'site-fill', type: 'fill', source: 'sites', layout: { visibility: 'none' }, paint: { 'fill-color': ['case', ['==', ['to-number', ['get', 'rank']], 1], '#1c7ea6', '#f59e0b'], 'fill-opacity': .65 } });
           m.addLayer({ id: 'site-line', type: 'line', source: 'sites', layout: { visibility: 'none' }, paint: { 'line-color': '#713f12', 'line-width': 2 } });
+          siteMarkers.current = candidates.features.flatMap(feature => {
+            const point = siteLabelPoint(feature);
+            if (!point) return [];
+            const label = document.createElement('span');
+            label.className = 'site-rank-label' + (Number(feature.properties.rank) === 1 ? ' preferred' : '');
+            label.textContent = String(feature.properties.rank);
+            label.setAttribute('aria-hidden', 'true');
+            label.hidden = true;
+            return [new maplibregl.Marker({ element: label }).setLngLat(point).addTo(m)];
+          });
           for (const id of ['site-fill', 'exclusions']) m.on('click', id, e => {
             const p = e.features[0].properties, content = document.createElement('div');
             content.textContent = id === 'site-fill' ? 'Candidate ' + p.rank + ' · ' + p.score + ' · ' + p.area_ha + ' ha. ' + p.reason : (p.reason || 'Excluded zone');
@@ -127,7 +168,12 @@ function App() {
           setReady(true); setLoading(false);
         });
       }).catch(e => { if (!disposed) { setError(e.message); setLoading(false); } });
-    return () => { disposed = true; instance?.remove(); map.current = null; };
+    return () => {
+      disposed = true;
+      siteMarkers.current.forEach(marker => marker.remove());
+      siteMarkers.current = [];
+      instance?.remove(); map.current = null;
+    };
   }, [attempt]);
   useEffect(() => {
     if (!ready || !map.current) return;
@@ -141,6 +187,7 @@ function App() {
     m.setPaintProperty('exclusions', 'fill-opacity', opacity / 100);
     m.setPaintProperty('site-fill', 'fill-opacity', opacity / 100);
     m.setPaintProperty('site-line', 'line-opacity', opacity / 100);
+    siteMarkers.current.forEach(marker => { marker.getElement().hidden = active !== 'sites'; });
   }, [active, ready, opacity]);
   useEffect(() => {
     if (!ready || !map.current) return;
@@ -207,7 +254,7 @@ function App() {
   function focusSite(s) {
     setActive('sites');
     const b = geometryBounds([s]);
-    map.current?.fitBounds(b, { padding: 60, maxZoom: 15, duration: 600 });
+    if (map.current) map.current.fitBounds(b, { padding: sitePadding(map.current), maxZoom: 15, duration: 600 });
   }
   return <>
     <nav className="topbar" aria-label="Sections"><a className="brand" href="#overview">Mohammedia Site Screening</a>

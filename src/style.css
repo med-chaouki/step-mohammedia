@@ -66,6 +66,9 @@ summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .site { display: block; width: 100%; text-align: left; margin: 16px 0; padding: 16px; }
 .site span { display: block; font-size: 14px; margin-top: 8px; line-height: 1.5; }
+.site-rank-label { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; background: #f59e0b; color: #183a48; font-size: 14px; font-weight: 700; box-shadow: 0 1px 4px #183a4880; pointer-events: none; user-select: none; }
+.site-rank-label.preferred { background: #1c7ea6; color: #fff; }
+.site-rank-label[hidden] { display: none; }
 .maplibregl-ctrl-attrib { font-size: 12px; }
 @media (min-width: 701px) and (max-width: 1050px) {
   .topbar { padding: 0 16px; }
