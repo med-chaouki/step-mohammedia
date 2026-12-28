@@ -13,7 +13,7 @@ treatment plant with water reuse. It is not an engineering study.
 ## Schedule
 | Day | Me | Agent |
 |---|---|---|
-| 1 | GEE: boundary, slope, land cover. OSM: river, roads, houses. Export | Map and animation with sample data marked FAKE |
+| 1 | GEE: boundary, slope, land cover. OSM: river, roads, houses. Export | Map and animation |
 | 2 | QGIS: distances, exclusions, scores, AHP, best 3 sites | Layer panel, legend, story sections |
 | 3 | Check sites, export web files, write limits | Real data in, samples removed, deploy |
 
@@ -22,7 +22,7 @@ treatment plant with water reuse. It is not an engineering study.
 - Story: fly-in with 3D terrain, criteria layers on scroll, excluded zones
   turn grey, suitability map, best 3 sites pulse.
 - Weight sliders only if everything else works.
-- Never invent data. Sample data must show "FAKE" on screen and in the file.
+- Use the supplied data without inventing values.
 - One step at a time; commit each working step.
 
 ## Data contract (folder data/)
