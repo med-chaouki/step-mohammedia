@@ -8,7 +8,7 @@ a { color: inherit; }
 :focus-visible { outline: 3px solid #1c7ea6; outline-offset: 3px; }
 .topbar { min-height: 56px; padding: 0 32px; background: #123d4b; color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 16px; position: sticky; top: 0; z-index: 5; }
 .brand { font-size: 16px; font-weight: 700; text-decoration: none; }
-.nav-links { display: flex; align-items: center; gap: 24px; }
+.nav-links { display: flex; align-items: center; gap: 16px; }
 .nav-links a { font-size: 14px; text-decoration: none; padding: 16px 0; }
 .nav-links a:hover { text-decoration: underline; }
 .hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 32px; min-height: 120px; background: #a9dbd1; }
@@ -46,11 +46,33 @@ input[type=range] { width: 100%; min-height: 32px; accent-color: #1c7ea6; }
 .map-status { top: 16px; left: 50%; transform: translateX(-50%); z-index: 3; padding: 16px; display: flex; align-items: center; gap: 8px; width: max-content; max-width: 80%; }
 .map-status.error { flex-wrap: wrap; }
 .weights { padding-left: 20px; line-height: 1.6; }
+.story { min-width: 0; }
+.story p, .story li { overflow-wrap: anywhere; }
+.story h3 { font-size: 20px; margin: 0 0 8px; }
+.flow, .weight-bars { padding: 0; list-style: none; }
+.flow li, .criterion { border: 1px solid #c4d0ca; border-radius: 8px; padding: 16px; margin: 16px 0; background: #fff; }
+.flow li { border-left: 4px solid #1c7ea6; }
+.flow p { margin: 8px 0 0; }
+summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.weight-bars li { margin: 16px 0; }
+.weight-bars li > div { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.weight-track { display: block; height: 8px; margin-top: 8px; background: #d4dfda; border-radius: 8px; overflow: hidden; }
+.weight-track span { display: block; height: 100%; background: #1c7ea6; }
+.story table { border-collapse: collapse; width: 100%; font-size: 14px; text-align: left; }
+.story th, .story td { padding: 8px 4px; border-bottom: 1px solid #d4dfda; vertical-align: top; }
+.story th { font-weight: 700; }
+.table-wrap { overflow-x: auto; }
 .spinner { width: 20px; height: 20px; border: 3px solid #a9dbd1; border-top-color: #1c7ea6; border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.site { display: block; width: 100%; text-align: left; margin: 8px 0; }
+.site { display: block; width: 100%; text-align: left; margin: 16px 0; padding: 16px; }
 .site span { display: block; font-size: 14px; margin-top: 8px; line-height: 1.5; }
 .maplibregl-ctrl-attrib { font-size: 12px; }
+@media (min-width: 701px) and (max-width: 1050px) {
+  .topbar { padding: 0 16px; }
+  .nav-links { gap: 8px; overflow-x: auto; }
+  .nav-links a, .brand { white-space: nowrap; }
+  .story { padding: 0 16px; }
+}
 @media (max-width: 700px) {
   .topbar { padding: 0 16px; }
   .nav-links { display: none; }

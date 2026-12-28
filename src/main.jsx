@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import maplibregl from 'maplibre-gl';
+import { Story, sections as storySections } from './story.jsx';
 import '@fontsource/inter/latin-400.css';
 import '@fontsource/inter/latin-500.css';
 import '@fontsource/inter/latin-600.css';
@@ -16,18 +17,6 @@ const layers = [
   { id: 'house_dist', name: 'House distance', colors: ['#d73027','#fee08b','#1a9850'], labels: ['0 m','750 m','1500 m+'] },
   { id: 'suitability', name: 'Suitability', colors: ['#d73027','#fee08b','#1a9850'], labels: ['Score 1','Score 3','Score 5'] }
 ];
-const chapters = [
-  ['Study area', 'Preliminary GIS screening for a local wastewater treatment plant with water reuse in Mohammedia, Morocco.', ''],
-  ['Slope', 'Slope is derived from Copernicus DEM GLO-30. Slopes above 15% are excluded by the screening assumptions.', 'slope'],
-  ['Land cover', 'ESA WorldCover 2021 supplies land cover classes. Water and herbaceous wetland are excluded.', 'landcover'],
-  ['River distance', 'Distance is measured from mapped rivers and streams. Cells within 100 m are excluded.', 'river_dist'],
-  ['Road distance', 'Distance from mapped roads is one of the five scored criteria.', 'road_dist'],
-  ['House distance', 'Built-up land from WorldCover is used to estimate distance from houses. Cells within 300 m are excluded.', 'house_dist'],
-  ['Exclusions', 'The mask also excludes cells with height above nearest drainage below 5 m. These rules are screening assumptions, not Moroccan regulations.', 'exclusions'],
-  ['Suitability', 'The five criteria are combined using the supplied AHP weights. Blank areas are excluded.', 'suitability'],
-  ['Candidate sites', 'The three sites are candidates to verify, not final choices. Ranks combine the AHP score with a visual check, so the first choice does not have the highest score.', 'sites'],
-  ['Limits', 'Five criteria and a simple flood proxy are used. There is no soil, geology, water table, sewer network, land ownership or cost data. No field visit or sensitivity analysis was completed. Forest is not excluded, and some high-scoring areas intersect mapped forest. The official boundary of Ramsar Site 1486 (Oued El Maleh wetlands) is not clipped from the mask. Future development, including the Hassan II Stadium area, is not considered.', '']
-];
 const extras = [{ id: '', name: 'Study area' }, { id: 'exclusions', name: 'Exclusions', colors: ['#626b75'], labels: ['Excluded zone'] }, { id: 'sites', name: 'Candidate sites', colors: ['#f59e0b'], labels: ['Candidate site'] }];
 const options = [...extras.slice(0,1), ...layers, ...extras.slice(1)];
 const dataPath = file => '/data/' + file;
@@ -40,6 +29,16 @@ function geometryBounds(features) {
   };
   features.forEach(feature => visit(feature.geometry.coordinates));
   return bounds;
+}
+
+function fitResults(map, sites) {
+  if (!sites.length) return;
+  const mobile = window.innerWidth <= 700;
+  const width = map.getContainer().clientWidth;
+  const padding = mobile
+    ? { top: 64, bottom: 32, left: 24, right: 48 }
+    : { top: 40, bottom: 32, left: Math.min(296, Math.round(width * .42)), right: 56 };
+  map.fitBounds(geometryBounds(sites), { padding, maxZoom: 15, duration: 0 });
 }
 
 function Legend({ active }) {
@@ -58,15 +57,22 @@ function Legend({ active }) {
 }
 
 function App() {
-  const container = useRef(null), map = useRef(null), sections = useRef([]);
+  const container = useRef(null), map = useRef(null);
   const hero = useRef(null), layout = useRef(null);
   const [active, setActive] = useState(''), [ready, setReady] = useState(false);
   const [error, setError] = useState(''), [attempt, setAttempt] = useState(0);
   const [sites, setSites] = useState([]), [chapter, setChapter] = useState(0);
   const [weights, setWeights] = useState([]), [loading, setLoading] = useState(true);
+  const [step, setStep] = useState('overview');
   const [opacity, setOpacity] = useState(78), [expanded, setExpanded] = useState(false);
   const boundsRef = useRef(null);
-  const previousChapter = useRef(0);
+  const previousStep = useRef('');
+  const registerStep = (id, element, layer, chapterIndex) => {
+    if (!element) return;
+    element.dataset.storyStep = id;
+    element.dataset.layer = layer;
+    element.dataset.chapter = chapterIndex ?? storySections.findIndex(s => s[1] === id);
+  };
   useEffect(() => {
     let disposed = false, instance;
     setReady(false); setLoading(true); setError('');
@@ -139,19 +145,35 @@ function App() {
   useEffect(() => {
     if (!ready || !map.current) return;
     const m = map.current;
-    if (chapter === 8 && sites.length) {
-      const mobile = window.innerWidth <= 700;
-      const width = m.getContainer().clientWidth;
-      const padding = mobile
-        ? { top: 64, bottom: 32, left: 24, right: 48 }
-        : { top: 40, bottom: 32, left: Math.min(296, Math.round(width * .42)), right: 56 };
-      m.fitBounds(geometryBounds(sites), { padding, maxZoom: 15, duration: 0 });
-    } else if (previousChapter.current === 8 && boundsRef.current) {
+    if (step === 'results' && sites.length) {
+      fitResults(m, sites);
+    } else if (previousStep.current !== step && boundsRef.current) {
       const b = boundsRef.current;
       m.fitBounds([b[3], b[1]], { padding: 40, duration: 0 });
     }
-    previousChapter.current = chapter;
-  }, [chapter, ready, sites]);
+    previousStep.current = step;
+  }, [step, ready, sites]);
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    let width = window.innerWidth, frame = 0;
+    const resize = () => {
+      if (width === window.innerWidth) return;
+      width = window.innerWidth;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const m = map.current;
+        if (!m) return;
+        m.resize();
+        if (step === 'results') fitResults(m, sites);
+        else if (boundsRef.current) {
+          const b = boundsRef.current;
+          m.fitBounds([b[3], b[1]], { padding: 40, duration: 0 });
+        }
+      });
+    };
+    window.addEventListener('resize', resize);
+    return () => { window.removeEventListener('resize', resize); cancelAnimationFrame(frame); };
+  }, [ready, step, sites]);
   useEffect(() => {
     let frame = 0, previous = -1;
     const update = () => {
@@ -161,12 +183,15 @@ function App() {
         layout.current.style.setProperty('--hero-visible', visible + 'px');
       }
       const threshold = window.innerHeight * (window.innerWidth <= 700 ? .76 : .35);
-      let index = 0;
-      sections.current.forEach((section, i) => {
-        if (section && section.getBoundingClientRect().top <= threshold) index = i;
+      const targets = layout.current?.querySelectorAll('[data-story-step]');
+      if (!targets?.length) return;
+      let current = targets[0];
+      targets.forEach(target => {
+        if (target.getBoundingClientRect().top <= threshold) current = target;
       });
-      if (index !== previous) {
-        previous = index; setChapter(index); setActive(chapters[index][2]);
+      if (current.dataset.storyStep !== previous) {
+        previous = current.dataset.storyStep;
+        setStep(previous); setChapter(Number(current.dataset.chapter)); setActive(current.dataset.layer);
       }
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
@@ -185,20 +210,13 @@ function App() {
     map.current?.fitBounds(b, { padding: 60, maxZoom: 15, duration: 600 });
   }
   return <>
-    <nav className="topbar" aria-label="Sections"><a className="brand" href="#study-area">Mohammedia Site Screening</a>
-      <div className="nav-links"><a href="#study-area">Study area</a><a href="#suitability">Suitability</a><a href="#candidate-sites">Sites</a><a href="#limits">Limits</a></div>
+    <nav className="topbar" aria-label="Sections"><a className="brand" href="#overview">Mohammedia Site Screening</a>
+      <div className="nav-links">{storySections.map(([title, id]) => <a key={id} href={'#' + id}>{title}</a>)}</div>
     </nav>
     <header className="hero" ref={hero}><div><span className="eyebrow">Mohammedia · Morocco</span><h1>Wastewater site screening</h1></div>
       <p>Preliminary GIS screening for a local treatment plant with water reuse.</p></header>
     <main className="layout" ref={layout}>
-      <aside className="story" aria-label="Map story">
-        {chapters.map(([title, body], i) => <section key={title} id={title.toLowerCase().replaceAll(' ', '-')} data-index={i} ref={el => sections.current[i] = el} className={chapter === i ? 'current' : ''}>
-          <span className="number">{String(i + 1).padStart(2, '0')}</span><h2>{title}</h2><p>{body}</p>
-          {title === 'Suitability' && <ul className="weights" aria-label="Criterion weights">{weights.map(w => <li key={w.criterion}>{w.criterion} · {(w.weight * 100).toFixed(1)}%</li>)}</ul>}
-          {title === 'Candidate sites' && (sites.length ? sites.map(s => <button className="site" key={s.properties.rank} onClick={() => focusSite(s)}>
-            <strong>Candidate {s.properties.rank} · {s.properties.score}</strong><span>{s.properties.area_ha} ha · {s.properties.reason}</span></button>) : ready && <p>No sites available.</p>)}
-        </section>)}
-      </aside>
+      <Story weights={weights} sites={sites} ready={ready} focusSite={focusSite} registerStep={registerStep} chapter={chapter} />
       <div className="map-panel"><div ref={container} className="map" aria-label="Interactive screening map" />
         {loading && <div className="map-status" role="status"><span className="spinner" /> Loading map layers</div>}
         {error && <div className="map-status error" role="alert"><span>Map data could not fully load. {error}</span><button onClick={() => setAttempt(n => n + 1)}>Retry</button><button aria-label="Close error" onClick={() => setError('')}>Close</button></div>}
