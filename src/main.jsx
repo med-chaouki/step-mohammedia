@@ -9,11 +9,11 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 
 const layers = [
-  { id: 'slope', name: 'Slope', colors: ['#1a9850','#fee08b','#d73027'], labels: ['0%','Mid','15%+'] },
+  { id: 'slope', name: 'Slope', colors: ['#1a9850','#fee08b','#d73027'], labels: ['0%','7.5%','15%+'] },
   { id: 'landcover', name: 'Land cover', colors: ['#006400','#ffbb22','#ffff4c','#f096ff','#fa0000','#b4b4b4','#0064c8','#0096a0'], labels: ['10 Trees','20 Shrub','30 Grass','40 Crop','50 Built-up','60 Bare','80 Water','90 Wetland'] },
-  { id: 'river_dist', name: 'River distance', colors: ['#08306b','#6baed6','#f7fbff'], labels: ['0 m','Mid','3000 m+'] },
-  { id: 'road_dist', name: 'Road distance', colors: ['#08306b','#6baed6','#f7fbff'], labels: ['0 m','Mid','2000 m+'] },
-  { id: 'house_dist', name: 'House distance', colors: ['#d73027','#fee08b','#1a9850'], labels: ['0 m','Mid','1500 m+'] },
+  { id: 'river_dist', name: 'River distance', colors: ['#08306b','#6baed6','#f7fbff'], labels: ['0 m','1500 m','3000 m+'] },
+  { id: 'road_dist', name: 'Road distance', colors: ['#08306b','#6baed6','#f7fbff'], labels: ['0 m','1000 m','2000 m+'] },
+  { id: 'house_dist', name: 'House distance', colors: ['#d73027','#fee08b','#1a9850'], labels: ['0 m','750 m','1500 m+'] },
   { id: 'suitability', name: 'Suitability', colors: ['#d73027','#fee08b','#1a9850'], labels: ['Score 1','Score 3','Score 5'] }
 ];
 const chapters = [
@@ -26,11 +26,21 @@ const chapters = [
   ['Exclusions', 'The mask also excludes cells with height above nearest drainage below 5 m. These rules are screening assumptions, not Moroccan regulations.', 'exclusions'],
   ['Suitability', 'The five criteria are combined using the supplied AHP weights. Blank areas are excluded.', 'suitability'],
   ['Candidate sites', 'The three sites are candidates to verify, not final choices. Their ranks compare only the three manually selected sites.', 'sites'],
-  ['Limits', 'Five criteria and a simple flood proxy are used. There is no soil, geology, water table, sewer network, land ownership or cost data. No field visit or sensitivity analysis was completed.', 'sites']
+  ['Limits', 'Five criteria and a simple flood proxy are used. There is no soil, geology, water table, sewer network, land ownership or cost data. No field visit or sensitivity analysis was completed.', '']
 ];
 const extras = [{ id: '', name: 'Study area' }, { id: 'exclusions', name: 'Exclusions', colors: ['#626b75'], labels: ['Excluded zone'] }, { id: 'sites', name: 'Candidate sites', colors: ['#f59e0b'], labels: ['Candidate site'] }];
 const options = [...extras.slice(0,1), ...layers, ...extras.slice(1)];
 const dataPath = file => '/data/' + file;
+
+function geometryBounds(features) {
+  const bounds = new maplibregl.LngLatBounds();
+  const visit = coordinates => {
+    if (typeof coordinates[0] === 'number') bounds.extend(coordinates);
+    else coordinates.forEach(visit);
+  };
+  features.forEach(feature => visit(feature.geometry.coordinates));
+  return bounds;
+}
 
 function Legend({ active }) {
   const item = options.find(l => l.id === active);
@@ -48,14 +58,17 @@ function Legend({ active }) {
 
 function App() {
   const container = useRef(null), map = useRef(null), sections = useRef([]);
+  const hero = useRef(null), layout = useRef(null);
   const [active, setActive] = useState(''), [ready, setReady] = useState(false);
   const [error, setError] = useState(''), [attempt, setAttempt] = useState(0);
   const [sites, setSites] = useState([]), [chapter, setChapter] = useState(0);
+  const [weights, setWeights] = useState([]), [loading, setLoading] = useState(true);
   const [opacity, setOpacity] = useState(78), [expanded, setExpanded] = useState(false);
   const boundsRef = useRef(null);
+  const previousChapter = useRef(0);
   useEffect(() => {
     let disposed = false, instance;
-    setReady(false); setError('');
+    setReady(false); setLoading(true); setError('');
     const read = async file => {
       const r = await fetch(dataPath(file));
       if (!r.ok) throw new Error('Could not load ' + file);
@@ -67,10 +80,11 @@ function App() {
       image.onerror = () => reject(new Error('Could not load ' + id + '.png'));
       image.src = dataPath(id + '.png');
     });
-    Promise.all([read('bounds.json'), read('study_area.geojson'), read('exclusions.geojson'), read('sites.geojson'), ...layers.map(l => preload(l.id))])
-      .then(([bounds, area, exclusions, candidates]) => {
+    Promise.all([read('bounds.json'), read('study_area.geojson'), read('exclusions.geojson'), read('sites.geojson'), read('weights.json'), ...layers.map(l => preload(l.id))])
+      .then(([bounds, area, exclusions, candidates, criteriaWeights]) => {
         if (disposed) return;
         boundsRef.current = bounds;
+        setWeights(criteriaWeights);
         setSites([...candidates.features].sort((a,b) => a.properties.rank - b.properties.rank));
         const m = new maplibregl.Map({ container: container.current, center: bounds[0], zoom: 9,
           style: { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' } },
@@ -78,8 +92,13 @@ function App() {
         instance = m; map.current = m;
         m.addControl(new maplibregl.NavigationControl(), 'top-right');
         m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
-        m.on('error', e => { if (!disposed) setError(e.error?.message || 'A map image or tile could not be loaded.'); });
-        m.on('load', () => {
+        m.on('error', e => {
+          // Basemap tile failures can be transient and must not block the screening layers.
+          if (!disposed && e.sourceId && e.sourceId !== 'osm' && (layers.some(l => l.id === e.sourceId) || ['area','exclusions','sites'].includes(e.sourceId))) {
+            setError('Could not load ' + e.sourceId + '.');
+          }
+        });
+        m.on('style.load', () => {
           if (disposed) return;
           for (const { id } of layers) {
             m.addSource(id, { type: 'image', url: dataPath(id + '.png'), coordinates: bounds });
@@ -98,9 +117,9 @@ function App() {
             new maplibregl.Popup().setLngLat(e.lngLat).setDOMContent(content).addTo(m);
           });
           m.fitBounds([bounds[3], bounds[1]], { padding: 40, duration: 0 });
-          setReady(true);
+          setReady(true); setLoading(false);
         });
-      }).catch(e => { if (!disposed) setError(e.message); });
+      }).catch(e => { if (!disposed) { setError(e.message); setLoading(false); } });
     return () => { disposed = true; instance?.remove(); map.current = null; };
   }, [attempt]);
   useEffect(() => {
@@ -112,11 +131,34 @@ function App() {
     }
     m.setLayoutProperty('exclusions', 'visibility', active === 'exclusions' ? 'visible' : 'none');
     for (const id of ['site-fill', 'site-line']) m.setLayoutProperty(id, 'visibility', active === 'sites' ? 'visible' : 'none');
+    m.setPaintProperty('exclusions', 'fill-opacity', opacity / 100);
+    m.setPaintProperty('site-fill', 'fill-opacity', opacity / 100);
+    m.setPaintProperty('site-line', 'line-opacity', opacity / 100);
   }, [active, ready, opacity]);
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const m = map.current;
+    if (chapter === 8 && sites.length) {
+      const mobile = window.innerWidth <= 700;
+      const width = m.getContainer().clientWidth;
+      const padding = mobile
+        ? { top: 64, bottom: 32, left: 24, right: 48 }
+        : { top: 40, bottom: 32, left: Math.min(296, Math.round(width * .42)), right: 56 };
+      m.fitBounds(geometryBounds(sites), { padding, maxZoom: 15, duration: 0 });
+    } else if (previousChapter.current === 8 && boundsRef.current) {
+      const b = boundsRef.current;
+      m.fitBounds([b[3], b[1]], { padding: 40, duration: 0 });
+    }
+    previousChapter.current = chapter;
+  }, [chapter, ready, sites]);
   useEffect(() => {
     let frame = 0, previous = -1;
     const update = () => {
       frame = 0;
+      if (hero.current && layout.current) {
+        const visible = Math.max(0, Math.min(hero.current.offsetHeight, hero.current.getBoundingClientRect().bottom - 56));
+        layout.current.style.setProperty('--hero-visible', visible + 'px');
+      }
       const threshold = window.innerHeight * (window.innerWidth <= 700 ? .76 : .35);
       let index = 0;
       sections.current.forEach((section, i) => {
@@ -138,28 +180,27 @@ function App() {
   }
   function focusSite(s) {
     setActive('sites');
-    const coords = s.geometry.type === 'MultiPolygon' ? s.geometry.coordinates.flat(2) : s.geometry.coordinates.flat(1);
-    const b = new maplibregl.LngLatBounds();
-    coords.forEach(c => b.extend(c));
+    const b = geometryBounds([s]);
     map.current?.fitBounds(b, { padding: 60, maxZoom: 15, duration: 600 });
   }
   return <>
     <nav className="topbar" aria-label="Sections"><a className="brand" href="#study-area">Mohammedia Site Screening</a>
       <div className="nav-links"><a href="#study-area">Study area</a><a href="#suitability">Suitability</a><a href="#candidate-sites">Sites</a><a href="#limits">Limits</a></div>
     </nav>
-    <header className="hero"><div><span className="eyebrow">Mohammedia · Morocco</span><h1>Wastewater site screening</h1></div>
+    <header className="hero" ref={hero}><div><span className="eyebrow">Mohammedia · Morocco</span><h1>Wastewater site screening</h1></div>
       <p>Preliminary GIS screening for a local treatment plant with water reuse.</p></header>
-    <main className="layout">
+    <main className="layout" ref={layout}>
       <aside className="story" aria-label="Map story">
         {chapters.map(([title, body], i) => <section key={title} id={title.toLowerCase().replaceAll(' ', '-')} data-index={i} ref={el => sections.current[i] = el} className={chapter === i ? 'current' : ''}>
           <span className="number">{String(i + 1).padStart(2, '0')}</span><h2>{title}</h2><p>{body}</p>
+          {title === 'Suitability' && <ul className="weights" aria-label="Criterion weights">{weights.map(w => <li key={w.criterion}>{w.criterion} · {(w.weight * 100).toFixed(1)}%</li>)}</ul>}
           {title === 'Candidate sites' && (sites.length ? sites.map(s => <button className="site" key={s.properties.rank} onClick={() => focusSite(s)}>
             <strong>Candidate {s.properties.rank} · {s.properties.score}</strong><span>{s.properties.area_ha} ha · {s.properties.reason}</span></button>) : ready && <p>No sites available.</p>)}
         </section>)}
       </aside>
       <div className="map-panel"><div ref={container} className="map" aria-label="Interactive screening map" />
-        {!ready && !error && <div className="map-status" role="status"><span className="spinner" /> Loading map layers</div>}
-        {error && <div className="map-status error" role="alert"><span>Map could not fully load. {error}</span><button onClick={() => setAttempt(n => n + 1)}>Retry</button></div>}
+        {loading && <div className="map-status" role="status"><span className="spinner" /> Loading map layers</div>}
+        {error && <div className="map-status error" role="alert"><span>Map data could not fully load. {error}</span><button onClick={() => setAttempt(n => n + 1)}>Retry</button><button aria-label="Close error" onClick={() => setError('')}>Close</button></div>}
         <div className={'controls' + (expanded ? ' expanded' : '')}>
           <button className="mobile-toggle" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>Layer &amp; legend</button>
           <div className="control-content">
