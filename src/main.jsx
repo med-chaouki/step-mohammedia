@@ -26,7 +26,7 @@ const chapters = [
   ['Exclusions', 'The mask also excludes cells with height above nearest drainage below 5 m. These rules are screening assumptions, not Moroccan regulations.', 'exclusions'],
   ['Suitability', 'The five criteria are combined using the supplied AHP weights. Blank areas are excluded.', 'suitability'],
   ['Candidate sites', 'The three sites are candidates to verify, not final choices. Their ranks compare only the three manually selected sites.', 'sites'],
-  ['Limits', 'Five criteria and a simple flood proxy are used. There is no soil, geology, water table, sewer network, land ownership or cost data. No field visit or sensitivity analysis was completed.', '']
+  ['Limits', 'Five criteria and a simple flood proxy are used. There is no soil, geology, water table, sewer network, land ownership or cost data. No field visit or sensitivity analysis was completed. Forest is not excluded, and some high-scoring areas intersect mapped forest. The official boundary of Ramsar Site 1486 (Oued El Maleh wetlands) is not clipped from the mask. Future development, including the Hassan II Stadium area, is not considered.', '']
 ];
 const extras = [{ id: '', name: 'Study area' }, { id: 'exclusions', name: 'Exclusions', colors: ['#626b75'], labels: ['Excluded zone'] }, { id: 'sites', name: 'Candidate sites', colors: ['#f59e0b'], labels: ['Candidate site'] }];
 const options = [...extras.slice(0,1), ...layers, ...extras.slice(1)];
@@ -53,6 +53,7 @@ function Legend({ active }) {
       </div>)}
     </div>
     {active === 'suitability' && <p className="legend-note">Blank = excluded</p>}
+    {active === 'house_dist' && <p className="legend-note">Colours show distance, not score. Scores are highest at 800–1500 m and lower farther away.</p>}
   </>;
 }
 
