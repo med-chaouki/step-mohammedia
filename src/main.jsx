@@ -101,6 +101,8 @@ function App() {
   const previousStep = useRef('');
   const introPlayed = useRef(false);
   const introFlying = useRef(false);
+  const initialHash = useRef(window.location.hash);
+  const hashScrolled = useRef(false);
   const registerStep = (id, element, layer, chapterIndex) => {
     if (!element) return;
     element.dataset.storyStep = id;
@@ -199,7 +201,7 @@ function App() {
       fitResults(m, sites);
     } else if (previousStep.current !== step && boundsRef.current) {
       const b = boundsRef.current;
-      if (!introPlayed.current && step === 'overview' && !reducedMotion()) {
+      if (!introPlayed.current && !initialHash.current && step === 'overview' && !reducedMotion()) {
         introPlayed.current = true;
         const destination = m.cameraForBounds([b[3], b[1]], { padding: 40 });
         m.jumpTo({ center: [-7, 32], zoom: 5 });
@@ -215,6 +217,24 @@ function App() {
     introPlayed.current = true;
     previousStep.current = step;
   }, [step, ready, sites]);
+  useEffect(() => {
+    if ((!ready && !error) || !initialHash.current || hashScrolled.current) return;
+    if (window.location.hash !== initialHash.current) return;
+    let id;
+    try {
+      id = decodeURIComponent(initialHash.current.slice(1));
+    } catch {
+      return;
+    }
+    const target = document.getElementById(id);
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      if (window.location.hash !== initialHash.current) return;
+      target.scrollIntoView({ block: 'start', behavior: 'instant' });
+      hashScrolled.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready, error]);
   useEffect(() => {
     siteMarkers.current.forEach(marker => {
       marker.getElement().classList.toggle('pulsing', step === 'results');
