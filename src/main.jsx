@@ -20,6 +20,7 @@ const layers = [
 const extras = [{ id: '', name: 'Study area' }, { id: 'exclusions', name: 'Exclusions', colors: ['#626b75'], labels: ['Excluded zone'] }, { id: 'sites', name: 'Candidate sites', colors: ['#1c7ea6','#f59e0b'], labels: ['Rank 1','Ranks 2–3'] }];
 const options = [...extras.slice(0,1), ...layers, ...extras.slice(1)];
 const dataPath = file => '/data/' + file;
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function geometryBounds(features) {
   const bounds = new maplibregl.LngLatBounds();
@@ -98,6 +99,8 @@ function App() {
   const boundsRef = useRef(null);
   const siteMarkers = useRef([]);
   const previousStep = useRef('');
+  const introPlayed = useRef(false);
+  const introFlying = useRef(false);
   const registerStep = (id, element, layer, chapterIndex) => {
     if (!element) return;
     element.dataset.storyStep = id;
@@ -196,10 +199,39 @@ function App() {
       fitResults(m, sites);
     } else if (previousStep.current !== step && boundsRef.current) {
       const b = boundsRef.current;
-      m.fitBounds([b[3], b[1]], { padding: 40, duration: 0 });
+      if (!introPlayed.current && step === 'overview' && !reducedMotion()) {
+        introPlayed.current = true;
+        const destination = m.cameraForBounds([b[3], b[1]], { padding: 40 });
+        m.jumpTo({ center: [-7, 32], zoom: 5 });
+        if (destination) {
+          introFlying.current = true;
+          m.once('moveend', () => { introFlying.current = false; });
+          m.flyTo({ ...destination, duration: 2600, essential: false });
+        }
+      } else {
+        m.fitBounds([b[3], b[1]], { padding: 40, duration: 0 });
+      }
     }
+    introPlayed.current = true;
     previousStep.current = step;
   }, [step, ready, sites]);
+  useEffect(() => {
+    siteMarkers.current.forEach(marker => {
+      marker.getElement().classList.toggle('pulsing', step === 'results');
+    });
+  }, [step, ready]);
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const change = () => {
+      if (preference.matches && introFlying.current && map.current && boundsRef.current) {
+        const b = boundsRef.current;
+        map.current.stop().fitBounds([b[3], b[1]], { padding: 40, duration: 0 });
+        introFlying.current = false;
+      }
+    };
+    preference.addEventListener('change', change);
+    return () => preference.removeEventListener('change', change);
+  }, []);
   useEffect(() => {
     if (!ready || !map.current) return;
     let width = window.innerWidth, frame = 0;
@@ -254,7 +286,7 @@ function App() {
   function focusSite(s) {
     setActive('sites');
     const b = geometryBounds([s]);
-    if (map.current) map.current.fitBounds(b, { padding: sitePadding(map.current), maxZoom: 15, duration: 600 });
+    if (map.current) map.current.fitBounds(b, { padding: sitePadding(map.current), maxZoom: 15, duration: reducedMotion() ? 0 : 600 });
   }
   return <>
     <nav className="topbar" aria-label="Sections"><a className="brand" href="#overview">Mohammedia Site Screening</a>

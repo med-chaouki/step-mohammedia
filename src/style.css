@@ -69,6 +69,9 @@ summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .site-rank-label { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; background: #f59e0b; color: #183a48; font-size: 14px; font-weight: 700; box-shadow: 0 1px 4px #183a4880; pointer-events: none; user-select: none; }
 .site-rank-label.preferred { background: #1c7ea6; color: #fff; }
 .site-rank-label[hidden] { display: none; }
+.site-rank-label.pulsing::after { content: ""; position: absolute; inset: -2px; border: 2px solid #f59e0b; border-radius: 50%; animation: site-pulse 1.8s ease-out infinite; }
+.site-rank-label.preferred.pulsing::after { border-color: #1c7ea6; }
+@keyframes site-pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
 .maplibregl-ctrl-attrib { font-size: 12px; }
 @media (min-width: 701px) and (max-width: 1050px) {
   .topbar { padding: 0 16px; }
@@ -92,4 +95,7 @@ summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
   .expanded .control-content { display: grid; }
   .maplibregl-ctrl-group button { width: 44px; height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner, .site-rank-label.pulsing::after { animation: none; }
+  .site-rank-label.pulsing::after { display: none; }
+}
